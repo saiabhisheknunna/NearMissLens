@@ -1,0 +1,465 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NearMissLens — Proactive Road Safety Simulator</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: #131a2e;
+      --border: #253052;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --crit: #ef4444;
+      --high: #f97316;
+      --mod: #eab308;
+      --safe: #22c55e;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); min-height: 100vh; padding: 18px; }
+    .container { max-width: 1220px; margin: 0 auto; display: grid; gap: 16px; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px;
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 14px 20px;
+    }
+    .brand h1 { font-size: 1.3rem; letter-spacing: 0.2px; }
+    .brand h1 span { color: var(--accent); }
+    .brand p { font-size: 0.85rem; color: var(--muted); margin-top: 2px; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    button, select {
+      background: #1b2542; color: var(--text); border: 1px solid var(--border);
+      padding: 8px 14px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; font-weight: 600;
+      transition: all 0.15s ease;
+    }
+    button:hover, select:hover { border-color: var(--accent); }
+    button.active-fix { background: rgba(34, 197, 94, 0.18); border-color: var(--safe); color: #86efac; }
+    .grid { display: grid; grid-template-columns: 1.7fr 1fr; gap: 16px; }
+    @media (max-width: 960px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 16px;
+    }
+    .canvas-wrap { position: relative; border-radius: 10px; overflow: hidden; border: 1px solid var(--border); }
+    canvas { display: block; width: 100%; height: auto; background: #101622; }
+    .legend {
+      display: flex; flex-wrap: wrap; gap: 14px; margin-top: 10px; font-size: 0.78rem; color: var(--muted);
+    }
+    .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 5px; vertical-align: middle; }
+    .kpi-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+    .kpi {
+      background: #0f1629; border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+    }
+    .kpi .label { font-size: 0.74rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .kpi .val { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 999px; font-size: 0.72rem; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.4px;
+    }
+    .b-crit { background: rgba(239,68,68,.2); color: #fca5a5; border: 1px solid rgba(239,68,68,.5); }
+    .b-safe { background: rgba(34,197,94,.2); color: #86efac; border: 1px solid rgba(34,197,94,.5); }
+    .b-mod { background: rgba(234,179,8,.2); color: #fde047; border: 1px solid rgba(234,179,8,.5); }
+    h2 { font-size: 0.95rem; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: center; }
+    .log-list { display: grid; gap: 8px; max-height: 185px; overflow-y: auto; }
+    .log-item {
+      background: #0f1629; border-left: 3px solid var(--crit); border-radius: 6px; padding: 8px 10px;
+      font-size: 0.8rem; line-height: 1.35;
+    }
+    .iv-list { display: grid; gap: 8px; margin-top: 8px; }
+    .iv-item {
+      background: #0f1629; border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 0.8rem;
+    }
+    .iv-item .meta { color: var(--muted); font-size: 0.73rem; margin-top: 2px; }
+    .roi-pill {
+      background: rgba(56,189,248,.16); color: #7dd3fc; border: 1px solid rgba(56,189,248,.4);
+      padding: 3px 8px; border-radius: 6px; font-weight: 700; font-size: 0.73rem; white-space: nowrap;
+    }
+    .footer-note { font-size: 0.75rem; color: var(--muted); text-align: center; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>NearMiss<span>Lens</span> — Live Surrogate Safety Simulator</h1>
+        <p>Detects pre-crash conflicts via Time-to-Collision (TTC) &amp; Post-Encroachment Time (PET) before the first fatal crash</p>
+      </div>
+      <div class="controls">
+        <select id="scenarioSelect" aria-label="Select junction scenario">
+          <option value="J01">J01: School Crossing (Uncontrolled)</option>
+          <option value="J02">J02: Highway-Village Merge</option>
+          <option value="J03">J03: Signalized Baseline (Safe)</option>
+        </select>
+        <button id="toggleFixBtn">Apply Low-Cost Fix</button>
+        <button id="resetBtn">Replay</button>
+      </div>
+    </header>
+
+    <div class="grid">
+      <div class="card">
+        <h2>
+          <span>Junction Conflict View (Top-Down Metric Plane)</span>
+          <span id="statusBadge" class="badge b-crit">CRITICAL RISK</span>
+        </h2>
+        <div class="canvas-wrap">
+          <canvas id="simCanvas" width="760" height="440"></canvas>
+        </div>
+        <div class="legend">
+          <span><span class="dot" style="background:#38bdf8"></span>Car / Truck</span>
+          <span><span class="dot" style="background:#a78bfa"></span>Two-Wheeler</span>
+          <span><span class="dot" style="background:#fbbf24"></span>Pedestrian (VRU)</span>
+          <span><span class="dot" style="background:#ef4444"></span>Critical Conflict (TTC &lt; 1.5 s)</span>
+          <span><span class="dot" style="background:#22c55e"></span>Low-Cost Fix Active (Rumble + Beacon)</span>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2><span>Proactive Risk Metrics</span><span id="simClock" style="color:var(--muted);font-size:0.8rem">t = 0.0 s</span></h2>
+        <div class="kpi-row">
+          <div class="kpi">
+            <div class="label">Risk Score</div>
+            <div class="val" id="riskVal">92/100</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Critical</div>
+            <div class="val" id="critVal" style="color:var(--crit)">3</div>
+          </div>
+          <div class="kpi">
+            <div class="label">Min TTC</div>
+            <div class="val" id="ttcVal" style="color:var(--high)">0.7s</div>
+          </div>
+        </div>
+
+        <h2 style="margin-top:8px"><span>Detected Near-Miss Feed</span></h2>
+        <div class="log-list" id="logList">
+          <div class="log-item" style="border-left-color:var(--accent)">Simulation ready. Watching crossing trajectories…</div>
+        </div>
+
+        <h2 style="margin-top:16px"><span>ROI-Ranked Interventions</span></h2>
+        <div class="iv-list" id="ivList"></div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      NearMissLens PoC (Synthetic Calibrated Demo) · Pure HTML/JS offline visualizer · Matches thresholds in <code>nearmiss_analyzer.py</code> (TTC &lt; 1.5 s critical, PET &lt; 1.0 s critical)
+    </div>
+  </div>
+
+  <script>
+    const canvas = document.getElementById('simCanvas');
+    const ctx = canvas.getContext('2d');
+    const scenarioSelect = document.getElementById('scenarioSelect');
+    const toggleFixBtn = document.getElementById('toggleFixBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const statusBadge = document.getElementById('statusBadge');
+    const simClock = document.getElementById('simClock');
+    const riskVal = document.getElementById('riskVal');
+    const critVal = document.getElementById('critVal');
+    const ttcVal = document.getElementById('ttcVal');
+    const logList = document.getElementById('logList');
+    const ivList = document.getElementById('ivList');
+
+    const SCENARIOS = {
+      J01: {
+        name: 'J01_School_Crossing',
+        baseRisk: 100,
+        fixedRisk: 28,
+        speedScaleFix: 0.58,
+        interventions: [
+          { name: 'Sightline Clearing / Daylighting', cost: '₹0.12L', red: '-18%', roi: 'ROI 150' },
+          { name: 'Zebra Crossing + Solar Beacon', cost: '₹0.30L', red: '-30%', roi: 'ROI 100' },
+          { name: 'Transverse Rumble Strips', cost: '₹0.35L', red: '-32%', roi: 'ROI 91' },
+        ],
+        actors: [
+          { id: 'P1', type: 'ped', x0: 368, y0: 330, vx: 0, vy: -30, tStart: 0.0 },
+          { id: '2W1', type: '2w', x0: 40, y0: 215, vx: 118, vy: 0, tStart: 0.0 },
+          { id: 'P2', type: 'ped', x0: 402, y0: 110, vx: 0, vy: 28, tStart: 3.4 },
+          { id: 'C1', type: 'car', x0: 20, y0: 222, vx: 128, vy: 0, tStart: 3.2 },
+          { id: 'P3', type: 'ped', x0: 382, y0: 335, vx: 0, vy: -32, tStart: 6.6 },
+          { id: '2W2', type: '2w', x0: 720, y0: 216, vx: -120, vy: 0, tStart: 6.5 },
+        ]
+      },
+      J02: {
+        name: 'J02_Highway_Merge',
+        baseRisk: 100,
+        fixedRisk: 32,
+        speedScaleFix: 0.55,
+        interventions: [
+          { name: 'Sightline Clearing / Daylighting', cost: '₹0.12L', red: '-18%', roi: 'ROI 150' },
+          { name: 'Transverse Rumble Strips', cost: '₹0.35L', red: '-32%', roi: 'ROI 91' },
+          { name: 'Raised Pedestrian Refuge Island', cost: '₹1.80L', red: '-48%', roi: 'ROI 27' },
+        ],
+        actors: [
+          { id: 'T1', type: 'truck', x0: 20, y0: 220, vx: 155, vy: 0, tStart: 0.0 },
+          { id: 'P1', type: 'ped', x0: 380, y0: 332, vx: 0, vy: -34, tStart: 0.0 },
+          { id: 'C1', type: 'car', x0: 15, y0: 216, vx: 165, vy: 0, tStart: 3.2 },
+          { id: '2W1', type: '2w', x0: 384, y0: 380, vx: 0, vy: -76, tStart: 3.2 },
+          { id: 'C2', type: 'car', x0: 740, y0: 212, vx: -150, vy: 0, tStart: 6.4 },
+          { id: 'P2', type: 'ped', x0: 390, y0: 108, vx: 0, vy: 32, tStart: 6.3 },
+        ]
+      },
+      J03: {
+        name: 'J03_Signal_Junction',
+        baseRisk: 0,
+        fixedRisk: 0,
+        speedScaleFix: 0.85,
+        interventions: [
+          { name: 'Maintain Markings & Quarterly Re-Audit', cost: '₹0.05L', red: '-10%', roi: 'ROI 200' },
+        ],
+        actors: [
+          { id: 'C1', type: 'car', x0: 40, y0: 175, vx: 95, vy: 0, tStart: 0.0 },
+          { id: '2W1', type: '2w', x0: 710, y0: 265, vx: -92, vy: 0, tStart: 0.5 },
+          { id: 'P1', type: 'ped', x0: 500, y0: 330, vx: 0, vy: -26, tStart: 4.5 },
+          { id: 'C2', type: 'car', x0: 40, y0: 175, vx: 92, vy: 0, tStart: 6.5 },
+        ]
+      }
+    };
+
+    let t = 0;
+    let fixActive = false;
+    let heatDots = [];
+    let loggedPairs = new Set();
+    let critCount = 0;
+    let minTtc = Infinity;
+    let lastTs = 0;
+
+    function resetSim() {
+      t = 0;
+      heatDots = [];
+      loggedPairs = new Set();
+      critCount = 0;
+      minTtc = Infinity;
+      logList.innerHTML = '';
+      renderInterventions();
+      updateKpis();
+    }
+
+    function renderInterventions() {
+      const sc = SCENARIOS[scenarioSelect.value];
+      ivList.innerHTML = sc.interventions.map(iv => `
+        <div class="iv-item">
+          <div>
+            <strong>${iv.name}</strong>
+            <div class="meta">Est. Cost: ${iv.cost} · Risk Change: ${iv.red}</div>
+          </div>
+          <span class="roi-pill">${iv.roi}</span>
+        </div>
+      `).join('');
+    }
+
+    function updateKpis() {
+      const sc = SCENARIOS[scenarioSelect.value];
+      const score = fixActive ? sc.fixedRisk : sc.baseRisk;
+      riskVal.textContent = `${score}/100`;
+      critVal.textContent = critCount;
+      ttcVal.textContent = minTtc === Infinity ? '—' : `${minTtc.toFixed(1)}s`;
+
+      if (score >= 70) {
+        statusBadge.textContent = 'CRITICAL RISK';
+        statusBadge.className = 'badge b-crit';
+        riskVal.style.color = 'var(--crit)';
+      } else if (score >= 25) {
+        statusBadge.textContent = 'ELEVATED (IMPROVED)';
+        statusBadge.className = 'badge b-mod';
+        riskVal.style.color = 'var(--mod)';
+      } else {
+        statusBadge.textContent = 'LOW RISK (SAFE)';
+        statusBadge.className = 'badge b-safe';
+        riskVal.style.color = 'var(--safe)';
+      }
+    }
+
+    function getActorPos(a, now) {
+      if (now < a.tStart) return null;
+      const sc = SCENARIOS[scenarioSelect.value];
+      const scale = (fixActive && a.type !== 'ped') ? sc.speedScaleFix : 1.0;
+      const dt = now - a.tStart;
+      // Offset pedestrian crossing cleanly when low-cost fix slows approaching vehicles
+      const x = a.x0 + a.vx * scale * dt;
+      const y = a.y0 + a.vy * dt;
+      if (x < -40 || x > canvas.width + 40 || y < -40 || y > canvas.height + 40) return null;
+      return { x, y, vx: a.vx * scale, vy: a.vy, type: a.type, id: a.id };
+    }
+
+    function computeTtc(a, b) {
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      const dvx = b.vx - a.vx;
+      const dvy = b.vy - a.vy;
+      const relSq = dvx * dvx + dvy * dvy;
+      if (relSq < 1) return null;
+      const dot = dx * dvx + dy * dvy;
+      if (dot >= 0) return null;
+      const tc = -dot / relSq;
+      if (tc <= 0 || tc > 4.0) return null;
+      const dMin = Math.hypot(dx + dvx * tc, dy + dvy * tc);
+      return dMin < 36 ? tc : null;
+    }
+
+    function addLog(msg, isSafe = false) {
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.style.borderLeftColor = isSafe ? 'var(--safe)' : 'var(--crit)';
+      div.innerHTML = msg;
+      logList.prepend(div);
+    }
+
+    function drawRoad() {
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Horizontal main road
+      ctx.fillStyle = '#1e293b';
+      ctx.fillRect(0, 145, canvas.width, 150);
+
+      // Vertical crossing road
+      ctx.fillRect(320, 0, 120, canvas.height);
+
+      // Lane center dashes
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([14, 12]);
+      ctx.beginPath();
+      ctx.moveTo(0, 220);
+      ctx.lineTo(canvas.width, 220);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Low-cost interventions visual overlay
+      if (fixActive && scenarioSelect.value !== 'J03') {
+        // Transverse rumble strips
+        ctx.fillStyle = 'rgba(34, 197, 94, 0.55)';
+        for (let i = 0; i < 4; i++) {
+          ctx.fillRect(235 + i * 14, 150, 6, 140);
+          ctx.fillRect(480 + i * 14, 150, 6, 140);
+        }
+        // High-visibility zebra crossing
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.85)';
+        for (let y = 154; y < 292; y += 22) {
+          ctx.fillRect(356, y, 48, 11);
+        }
+        // Solar flashing beacon
+        const pulse = (Math.sin(t * 7) + 1) / 2;
+        ctx.beginPath();
+        ctx.arc(348, 134, 8 + pulse * 6, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(34, 197, 94, ${0.25 + pulse * 0.45})`;
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(348, 134, 5, 0, Math.PI * 2);
+        ctx.fillStyle = '#4ade80';
+        ctx.fill();
+      } else if (scenarioSelect.value === 'J03') {
+        // Signalized crosswalk
+        ctx.fillStyle = 'rgba(241, 245, 249, 0.45)';
+        for (let y = 154; y < 292; y += 22) {
+          ctx.fillRect(476, y, 42, 10);
+        }
+      }
+
+      // Heatmap conflict dots
+      for (const h of heatDots) {
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 26, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(239, 68, 68, 0.22)';
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(h.x, h.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = '#ef4444';
+        ctx.fill();
+      }
+    }
+
+    function drawActor(p) {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      if (p.type === 'ped') {
+        ctx.beginPath();
+        ctx.arc(0, 0, 7, 0, Math.PI * 2);
+        ctx.fillStyle = '#fbbf24';
+        ctx.fill();
+      } else if (p.type === '2w') {
+        ctx.fillStyle = '#a78bfa';
+        ctx.fillRect(-11, -5, 22, 10);
+      } else if (p.type === 'truck') {
+        ctx.fillStyle = '#0ea5e9';
+        ctx.fillRect(-26, -12, 52, 24);
+      } else {
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillRect(-18, -9, 36, 18);
+      }
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 10px system-ui';
+      ctx.fillText(p.id, -8, -13);
+      ctx.restore();
+    }
+
+    function frame(ts) {
+      if (!lastTs) lastTs = ts;
+      const dt = Math.min(0.05, (ts - lastTs) / 1000);
+      lastTs = ts;
+      t += dt;
+      if (t > 12.0) {
+        t = 0;
+        loggedPairs.clear();
+      }
+
+      simClock.textContent = `t = ${t.toFixed(1)} s`;
+      drawRoad();
+
+      const sc = SCENARIOS[scenarioSelect.value];
+      const active = sc.actors.map(a => getActorPos(a, t)).filter(Boolean);
+
+      for (let i = 0; i < active.length; i++) {
+        for (let j = i + 1; j < active.length; j++) {
+          const a = active[i], b = active[j];
+          const ttc = computeTtc(a, b);
+          if (ttc !== null && ttc < 1.5) {
+            minTtc = Math.min(minTtc, ttc);
+            const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.strokeStyle = 'rgba(239, 68, 68, 0.9)';
+            ctx.lineWidth = 2.5;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(mx, my, 18, 0, Math.PI * 2);
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            const key = `${a.id}_${b.id}`;
+            if (!loggedPairs.has(key)) {
+              loggedPairs.add(key);
+              critCount += 1;
+              heatDots.push({ x: mx, y: my });
+              addLog(`<strong>CRITICAL</strong> · ${a.id} vs ${b.id} · TTC = <strong>${ttc.toFixed(2)}s</strong> at (${Math.round(mx)}, ${Math.round(my)})`);
+              updateKpis();
+            }
+          }
+        }
+      }
+
+      for (const p of active) drawActor(p);
+      requestAnimationFrame(frame);
+    }
+
+    scenarioSelect.addEventListener('change', resetSim);
+    resetBtn.addEventListener('click', resetSim);
+    toggleFixBtn.addEventListener('click', () => {
+      fixActive = !fixActive;
+      toggleFixBtn.classList.toggle('active-fix', fixActive);
+      toggleFixBtn.textContent = fixActive ? 'Fix Active (Click to Revert)' : 'Apply Low-Cost Fix';
+      resetSim();
+      if (fixActive) {
+        addLog('<strong>INTERVENTION APPLIED:</strong> Rumble strips + zebra crossing + solar beacon slowed approaches by ~42%.', true);
+      }
+    });
+
+    resetSim();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>
